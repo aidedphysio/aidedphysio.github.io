@@ -1,4 +1,4 @@
-import { SERVICE, DATA, COMMAND, TIMING, decode, angleOf, Session, summary, simulatedPacket, simulatedPose } from './logic.mjs';
+import { SERVICE, DATA, COMMAND, decode, angleOf, Session, summary, simulatedPacket, simulatedPose } from './logic.mjs';
 import { PARTS, TESTS } from './tests.mjs';
 import { POSES } from './poses.mjs';
 import { createFigure } from './figure.mjs';
@@ -71,7 +71,7 @@ function simulate() {
   const timer = setInterval(() => {
     const t = (performance.now() - t0) / 1000;
     if (state === 1 && t - stillFrom >= 5) state = 2;
-    const u = session?.phase === 'move' ? t - session.since : -1, kind = chosen?.kind ?? 'turn', most = (chosen?.range ?? 90) * 0.78;
+    const u = session?.phase === 'move' ? (t - session.since) * 10 / session.timing.move : -1, kind = chosen?.kind ?? 'turn', most = (chosen?.range ?? 90) * 0.78;
     const there = chosen?.ends.length === 1 ? 8 : 4;
     const angle = u < 0 ? 0 : u < there ? most * Math.sin(Math.PI * u / there) ** 0.5
       : u < 8 ? -0.9 * most * Math.sin(Math.PI * (u - 4) / 4) ** 0.5 : 0;
@@ -109,7 +109,7 @@ async function stillStart() {
 function startTest() {
   try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; }
   results.delete(resultKey()); live = false;
-  session = new Session(chosen.kind, last.t, { limb });
+  session = new Session(chosen.kind, last.t, { limb, timing: chosen.timing, drifts: chosen.drifts });
 }
 function beep(hz, seconds, after = 0) {
   if (!audio) return;
@@ -133,10 +133,10 @@ function situation() {
   if (!session && (last.state !== 'ready' || old)) return { say: old ? 'Lay it on the table again' : 'Lay the device on a table', stage: 'table',
     more: old ? 'After 5 minutes the angle may have drifted. It needs 5 seconds of rest.' : 'It rests there for 5 seconds. Then you put it on.', main: ['It is on the table', stillStart] };
   if (session) {
-    const n = Math.min(session.reps.length + 1, TIMING.repetitions), moving = session.phase === 'move', stop = ['Stop', () => { session = null; }];
+    const n = Math.min(session.reps.length + 1, session.timing.repetitions), moving = session.phase === 'move', stop = ['Stop', () => { session = null; }];
     if (session.phase === 'return') return { say: 'Return to the start position', more: 'The rest starts when you are back.', stage: 'live', repetition: n, second: stop };
     return { say: moving ? chosen.move : chosen.start, more: moving ? 'As far as is comfortable. Hold each end for a moment.' : session.phase === 'rest' ? 'Rest. The next repetition starts by itself.' : 'Small movements are fine.',
-      stage: 'live', count: Math.ceil(session.left), part: session.left / TIMING[session.phase], repetition: n, moving, second: stop };
+      stage: 'live', count: Math.ceil(session.left), part: session.left / (session.timing[session.phase] || 1), repetition: n, moving, second: stop };
   }
   if (live) return { say: 'Live angle', more: chosen.start, stage: 'live', main: ['Set zero here', () => { zero = last.q; }], second: ['Done', () => { live = false; }] };
   if (results.get(resultKey())) {
@@ -161,21 +161,26 @@ for (const p of PARTS) {
   for (const [on, v] of [['pointerenter', p], ['focus', p], ['pointerleave', null], ['blur', null]]) a.addEventListener(on, () => { pointed = v; });
   $('labels').append(a);
 }
-const partTitle = () => TESTS.filter(t => t.part === part.id).length > 1 ? part.name : `${part.name} ${chosen.name.toLowerCase()}`;
+const partTitle = () => { const n = TESTS.filter(t => t.part === part.id).length; return n > 3 ? chosen.name : n > 1 ? part.name : `${part.name} ${chosen.name.toLowerCase()}`; };
 function route() {
   const [, partId, testId] = location.hash.split('/');
   part = PARTS.find(p => p.id === partId) ?? null;
-  const tests = part ? TESTS.filter(t => t.part === part.id) : [];
-  chosen = tests.find(t => t.id === testId) ?? tests[0] ?? null;
+  const tests = part ? TESTS.filter(t => t.part === part.id) : [], many = tests.length > 3;  // too many for buttons in a row: a list first
+  chosen = tests.find(t => t.id === testId) ?? (many ? null : tests[0] ?? null);
   session = null; live = false; pointed = null; demoFrom = performance.now();
-  document.body.dataset.page = part ? 'measure' : 'home';
-  $('title').textContent = document.title = part ? partTitle() : 'What do you want to measure?';
+  document.body.dataset.page = chosen ? 'measure' : part ? 'list' : 'home';
+  $('title').textContent = document.title = chosen ? partTitle() : part ? part.name : 'What do you want to measure?';
   $('back').hidden = !part;
-  $('movements').replaceChildren(...tests.map(t => {
+  $('back').href = chosen && many ? `#/${part.id}` : '#/';
+  const row = t => {
     const a = Object.assign(document.createElement('a'), { href: `#/${part.id}/${t.id}`, textContent: t.name });
     if (t === chosen) a.setAttribute('aria-current', 'true');
+    if (!chosen && t.note) a.append(make('span', t.note));
     return a;
-  }));
+  };
+  $('movements').replaceChildren(...(many ? [] : tests.map(row)));
+  $('list').replaceChildren(...(chosen ? [] : tests.map(row)));
+  $('list').scrollTop = 0;
   $('menu').hidden = true;
 }
 
@@ -205,8 +210,8 @@ function drawResult() {
       big.push(['Left', show(left)], ['Right', show(right)], ['Difference', left == null || right == null ? '–' : deg(Math.abs(left - right))]);
     });
   } else {
-    big.push([chosen.ends[0], show(r?.first.best)], [chosen.ends[1], show(r?.second.best)]);
-    big.push(chosen.kind === 'forward' ? ['Total', r ? deg(r.first.best + r.second.best) : '–'] : ['Difference', r ? deg(Math.abs(r.first.best - r.second.best)) : '–']);
+    big.push([chosen.ends[0], show(r?.first.best)]);
+    if (chosen.ends.length === 2) big.push([chosen.ends[1], show(r?.second.best)], chosen.kind === 'forward' ? ['Total', r ? deg(r.first.best + r.second.best) : '–'] : ['Difference', r ? deg(Math.abs(r.first.best - r.second.best)) : '–']);
   }
   $('best').replaceChildren(...big.map(([name, value]) => { if (value === undefined) return make('h2', name); const d = make('div', ''); d.append(make('b', value), make('span', name)); return d; }));
   const bad = reps.filter(v => v.problem);
@@ -223,11 +228,13 @@ function drawResult() {
 function draw(now) {
   const low = link && !link.simulated && last && last.volt > 2.6 && last.volt < BATTERY_LOW;
   set('status', low ? `Battery low, ${last.volt.toFixed(1)} V` : link?.simulated && part ? 'Simulated' : '');
-  $('more-button').hidden = !link || !part;
+  $('more-button').hidden = !link || !chosen;
   let picture;
   if (!chosen) {
     $('reading').hidden = true;
-    picture = { mode: 'body', light: pointed && { point: { x: 0, y: 0, z: 0, ...point(pointed.joint) }, size: LIGHT[pointed.id] } };
+    set('subtitle', '');
+    if (part) pointed = part;
+    picture = { mode: 'body', close: part?.joint, light: pointed && { point: { x: 0, y: 0, z: 0, ...point(pointed.joint) }, size: LIGHT[pointed.id] } };
   } else {
     const s = situation(), reps = s.stage === 'result' ? summary(results.get(resultKey())) : null, two = chosen.ends.length === 2;
     actions = s;
@@ -238,11 +245,13 @@ function draw(now) {
     $('ring').hidden = !s.count;
     if (s.count) { set('count', String(s.count)); $('ringarc').style.strokeDashoffset = String(1 - s.part); $('ring').dataset.moving = s.moving; }
     $('dots').hidden = !s.repetition;
+    if (s.repetition && $('dots').childElementCount !== session.timing.repetitions) $('dots').replaceChildren(...Array.from({ length: session.timing.repetitions }, () => make('i', '')));
     if (s.repetition) [...$('dots').children].forEach((d, i) => { d.dataset.is = i + 1 < s.repetition ? 'done' : i + 1 === s.repetition ? 'now' : ''; });
     for (const id of ['main', 'second']) { $(id).hidden = !s[id]; if (s[id]) set(id, s[id][0]); }
     $('limbs').hidden = !chosen.sides || !!session;
     $('movements').hidden = !!session || $('movements').children.length < 2;
-    set('title', session ? chosen.sides ? `${part.name}, ${limb}` : part.name : partTitle());
+    set('title', partTitle());
+    set('subtitle', [chosen.note, session && chosen.sides && limb].filter(Boolean).join(', '));
     for (const b of document.querySelectorAll('[data-limb]')) { b.setAttribute('aria-pressed', String(b.dataset.limb === limb)); }
 
     const angle = s.stage === 'live' && zero && last && session?.phase !== 'prepare' ? angleOf(chosen.kind, zero, last.q, limb) : null;
@@ -268,7 +277,7 @@ const point = joint => { const [x, y, z] = figure.joint(joint); return { x, y, z
 // Names beside the body with a line to their place; numbers beside the scale.
 const numbers = [];
 function drawOverlay() {
-  const w = $('stage').clientWidth, h = $('stage').clientHeight, seen = !chosen ? 1 : 0;
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, seen = !part ? 1 : 0;
   $('labels').hidden = !seen;
   if (seen) {
     let lines = '', below = { true: 0, false: 0 };

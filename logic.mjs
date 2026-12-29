@@ -79,8 +79,9 @@ export const TIMING = { prepare: 5, move: 10, rest: 5, repetitions: 3 };
 // every pause; there, coming back a few degrees off shifts the next angles by as much. A pause only counts while
 // the limb is back at the start ('return' waits for that): otherwise a limb still stretched out would become 0.
 export class Session {
-  constructor(kind, t, { limb, timing = TIMING } = {}) {
+  constructor(kind, t, { limb, timing = TIMING, drifts = DRIFTING.has(kind) } = {}) {
     this.kind = kind;
+    this.drifts = drifts;
     this.limb = limb;
     this.start = null;  // the very first zero: where the limb has to return to
     this.timing = timing;
@@ -129,7 +130,7 @@ export class Session {
     const size = Math.hypot(...sum);
     const here = sum.map(v => v / size);
     this.start ??= here;
-    this.zero = DRIFTING.has(this.kind) ? here : this.start;
+    this.zero = this.drifts ? here : this.start;
     this.samples = [];
     this.lostBefore = p.lost;
     this.upright = true;

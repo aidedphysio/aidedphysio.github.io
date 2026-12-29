@@ -18,7 +18,8 @@ body{margin:0;color:var(--ink);background:var(--bottom);font:17px/1.4 system-ui,
 main{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;background:linear-gradient(var(--top),var(--bottom))}
 
 header{position:absolute;z-index:3;top:env(safe-area-inset-top);left:0;right:0;display:flex;align-items:center;gap:4px;padding:10px 12px;min-height:64px}
-h1{font:600 22px/1.2 var(--round);margin:0;padding-left:8px;flex:1}
+h1{font:600 22px/1.2 var(--round);margin:0}
+#heading{flex:1;min-width:0;padding-left:8px}#subtitle{margin:0;color:var(--mute);font-size:14px;line-height:1.25}#subtitle:empty{display:none}
 #status{font-size:14px;color:var(--mute)}
 .icon{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
 .icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -31,7 +32,7 @@ h1{font:600 22px/1.2 var(--round);margin:0;padding-left:8px;flex:1}
 #figure{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s}
 [data-ready=true] #figure{opacity:1}
 /* the figure fades out behind the title */
-[data-page=measure] #figure{--clear:calc(env(safe-area-inset-top) + 46px);-webkit-mask-image:linear-gradient(transparent var(--clear),#000 calc(var(--clear) + 54px));mask-image:linear-gradient(transparent var(--clear),#000 calc(var(--clear) + 54px))}
+[data-page=measure] #figure,[data-page=list] #figure{--clear:calc(env(safe-area-inset-top) + 46px);-webkit-mask-image:linear-gradient(transparent var(--clear),#000 calc(var(--clear) + 54px));mask-image:linear-gradient(transparent var(--clear),#000 calc(var(--clear) + 54px))}
 #overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #lines{fill:none;stroke:var(--ink);stroke-opacity:.45;stroke-width:1.2}
 #overlay circle{fill:var(--sheet);stroke:var(--ink);stroke-width:1.6}
@@ -45,7 +46,11 @@ h1{font:600 22px/1.2 var(--round);margin:0;padding-left:8px;flex:1}
 
 #sheet{position:relative;z-index:2;padding:18px 18px calc(16px + env(safe-area-inset-bottom));background:var(--sheet);border-radius:26px 26px 0 0;box-shadow:0 -6px 30px #0b1c2c14;display:grid;gap:14px;align-content:start}
 [data-page=home] #sheet{display:none}
-[data-page=home] h1{padding-left:10px}
+[data-page=list] .measure{display:none!important}[data-page=list] #sheet{padding:8px 0 env(safe-area-inset-bottom)}
+#list{max-height:54dvh;overflow-y:auto;overscroll-behavior:contain;padding:0 18px}[data-page=measure] #list{display:none}
+#list a{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px;padding:8px 2px;color:var(--ink);font-weight:600;font-size:18px;text-decoration:none}#list a+a{border-top:1px solid var(--line)}
+#list span{color:var(--mute);font-weight:400;font-size:15px;text-align:right}
+[data-page=home] #heading{padding-left:10px}
 .pick{display:flex;gap:4px;padding:4px;border-radius:15px;background:var(--soft)}
 .pick>*{flex:1;display:grid;place-items:center;text-align:center;min-height:44px;padding:4px 8px;border:0;border-radius:11px;background:none;color:var(--mute);font-family:inherit;font-weight:500;font-size:15px;line-height:1.15;text-decoration:none;cursor:pointer}
 .pick>[aria-current],.pick>[aria-pressed=true]{background:var(--sheet);color:var(--ink);font-weight:600;box-shadow:0 1px 4px #0b1c2c26}
@@ -84,7 +89,8 @@ th{font-weight:500;color:var(--mute)}th,td{padding:6px 4px;text-align:right}tr+t
 :focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 @media(min-width:860px){
   main{grid-template:minmax(0,1fr)/minmax(0,1fr) 420px}
-  [data-page=home] main{grid-template-columns:1fr}[data-page=home] header{right:0;justify-content:center;top:12px}[data-page=home] h1{flex:none;font-size:28px}
+  [data-page=home] main{grid-template-columns:1fr}[data-page=home] header{right:0;justify-content:center;top:12px}[data-page=home] #heading{flex:none}[data-page=home] h1{font-size:28px}
+  [data-page=list] #sheet{padding:84px 14px 32px}#list{max-height:none}
   #sheet{border-radius:0;padding:84px 32px 32px;align-content:center;gap:20px;box-shadow:none;border-left:1px solid var(--line)}
   header{right:420px}#reading{top:40px}#angle{font-size:112px}
 }
@@ -96,7 +102,7 @@ th{font-weight:500;color:var(--mute)}th,td{padding:6px 4px;text-align:right}tr+t
 <main>
   <header>
     <a id="back" class="icon" href="#/" aria-label="Back to the body"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
-    <h1 id="title"></h1>
+    <div id="heading"><h1 id="title"></h1><p id="subtitle"></p></div>
     <span id="status" role="status"></span>
     <button id="more-button" class="icon" aria-label="More" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg></button>
     <div id="menu" hidden></div>
@@ -110,6 +116,7 @@ th{font-weight:500;color:var(--mute)}th,td{padding:6px 4px;text-align:right}tr+t
   </section>
 
   <section id="sheet">
+    <nav id="list" aria-label="Movement"></nav>
     <nav id="movements" class="pick measure" aria-label="Movement"></nav>
     <div id="limbs" class="pick measure" role="group" aria-label="Side"><button data-limb="right">Right</button><button data-limb="left">Left</button></div>
     <div id="text" class="measure" aria-live="polite">

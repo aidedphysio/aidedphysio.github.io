@@ -181,13 +181,20 @@ export async function createFigure(canvas) {
   const STAND = { arm: [0.16, -1, 0.0], forearm: [0.1, -1, 0.14], thigh: [0.035, -1, 0.0], shin: [0.02, -1, -0.03] };
   const SIT = { arm: [0.2, -1, 0.12], forearm: [-0.1, -0.42, 1], thigh: [0.16, -0.06, 1], shin: [0.02, -1, 0.02] };
   const LIE = { ...STAND, arm: [0.24, -1, 0.0], forearm: [0.12, -1, 0.05], shin: [0.02, -1, 0] };
+  const FLAT = { ...LIE, thigh: [0.035, -1, -0.05], shin: [0.02, -1, -0.07] };  // on the back, heels down
   const BASE = {
     stand: { limbs: STAND }, sit: { limbs: SIT, seat: 'stool' },
     sitCrossed: { limbs: { ...SIT, arm: [0.12, -0.86, 0.5], forearmL: [-1, 0.42, 0.16], forearmR: [-1, 0.3, 0.5] }, seat: 'stool' },
     // the forearm of the measured side lies on a table, palm down, the hand over the edge
-    sitTable: { limbs: SIT, seat: 'stool', reach: { arm: [0.2, -0.9, 0.42], forearm: [0.02, 0, 1] }, roll: 85 },
-    back: { limbs: { ...LIE, thigh: [0.035, -1, -0.05], shin: [0.02, -1, -0.07] }, seat: 'couch', lie: -90 },
-    backEnd: { limbs: { ...LIE, thigh: [0.035, -1, -0.05], shin: [0.02, -1, -0.07] }, seat: 'couch', lie: -90, shift: 0.24 },  // feet over the end
+    sitTable: { limbs: SIT, seat: 'stool', reach: { arm: [0.2, -0.9, 0.42], forearm: [0.02, 0, 1] }, roll: 85, desk: true },
+    sitArmSide: { limbs: SIT, seat: 'stool', reach: { arm: [0.13, -1, 0], forearm: [0, 0, 1] } },
+    sitArmFront: { limbs: SIT, seat: 'stool', reach: { arm: [0.06, 0, 1], forearm: [0, 1, 0] } },
+    sitArmOut: { limbs: SIT, seat: 'stool', reach: { arm: [1, 0, 0.06], forearm: [0, 1, 0] } },
+    sitEdge: { limbs: { ...SIT, thigh: [0.12, -0.02, 1] }, seat: 'couchEdge' },
+    backApart: { limbs: FLAT, seat: 'couch', lie: -90, reach: { thigh: [0.45, -1, -0.05], shin: [0.45, -1, -0.07] } },
+    frontBent: { limbs: LIE, seat: 'couch', lie: 90, reach: { shin: [0.02, 0.17, -0.98] } },
+    back: { limbs: FLAT, seat: 'couch', lie: -90 },
+    backEnd: { limbs: FLAT, seat: 'couch', lie: -90, shift: 0.24 },  // feet over the end
     front: { limbs: LIE, seat: 'couch', lie: 90 },
   };
   function posture(base, bend, angle, s) {
@@ -224,33 +231,39 @@ export async function createFigure(canvas) {
   const where = name => bones[name].getWorldPosition(new T.Vector3());
 
   // ---------- what is shown ----------
-  let inset = -1, near = null, shownFor = '', view = null, eye = null;
+  let home = null, footAt = null, inset = -1, near = null, shownFor = '', view = null, eye = null;
   function place(base, s) {  // put feet, seat or back where they belong; measured without the movement
     person.rotation.set(0, 0, 0); person.position.set(0, 0, 0);
     posture(base, null, 0, s);
     person.updateMatrixWorld(true);
     const { seat: on, lie, shift = 0 } = BASE[base];
-    stool.visible = on === 'stool'; couch.visible = on === 'couch'; desk.visible = !!BASE[base].reach;
+    stool.visible = on === 'stool'; couch.visible = !!on?.startsWith('couch'); desk.visible = !!BASE[base].desk;
+    couch.rotation.y = on === 'couchEdge' ? Math.PI / 2 : 0; couch.position.z = 0;
     if (lie) {
       person.rotation.x = lie * RAD;
       person.position.set(0, 0.66 + (lie < 0 ? 0.115 : 0.125), (lie < 0 ? 0.9 : -0.9) + shift);
     } else {
       person.position.y = at.footL.y - where('footL').y;
-      if (on) {
-        const h = where('hips').y + person.position.y - 0.115;
-        seat.position.set(0, h - 0.07, 0.0); leg.position.y = (h - 0.07) / 2; leg.scale.y = (h - 0.07) / 0.4; foot.position.y = 0.0125;
+      if (on === 'couchEdge') {  // sitting across it, feet off the floor
+        person.position.y += 0.66 + 0.1 - where('hips').y;  // where() already includes the position
+        couch.position.z = where('shinL').z - 0.34 - 0.07;
+      } else if (on) {
+        const h = where('hips').y - 0.1;
+        seat.position.set(0, h - 0.07, 0.03); leg.position.y = (h - 0.07) / 2; leg.scale.y = (h - 0.07) / 0.4; leg.position.z = foot.position.z = 0.03; foot.position.y = 0.0125;
       }
     }
     person.updateMatrixWorld(true);
+    home = person.position.clone(); footAt = where('footL');
     if (desk.visible) {
       const w = where(rig.name('hand')), h = w.y - 0.075;
       deskTop.position.set(w.x, h, w.z - 0.045 - 0.17); deskLeg.position.set(w.x + 0.12 * s, h / 2, w.z - 0.2); deskLeg.scale.y = h; deskFoot.position.set(w.x + 0.12 * s, 0.01, w.z - 0.2);
     }
   }
   function drawAngle(arc, a, s, range, two) {
-    const pivot = where(rig.name(arc.joint)).add(v3(arc.at ?? [0, 0, 0]).applyQuaternion(person.quaternion));
+    const mirror = p => v3([p[0] * s, p[1], p[2]]);  // written for the left side
+    const pivot = where(rig.name(arc.joint)).add(mirror(arc.at ?? [0, 0, 0]).applyQuaternion(person.quaternion));
     person.worldToLocal(pivot);
-    const axis = arc.axis(s), zero = v3(arc.zero), point = (deg, r) => zero.clone().applyQuaternion(about(axis, deg)).multiplyScalar(r).add(pivot);
+    const axis = arc.axis(s), zero = mirror(arc.zero).normalize(), point = (deg, r) => zero.clone().applyQuaternion(about(axis, deg)).multiplyScalar(r).add(pivot);
     const V = [], n = Math.max(2, Math.ceil(Math.abs(a) / 3));
     for (let k = 0; k < n; k++) V.push(...pivot.toArray(), ...point(a * k / n, arc.r).toArray(), ...point(a * (k + 1) / n, arc.r).toArray());
     wedge.geometry.setAttribute('position', new T.Float32BufferAttribute(V, 3));
@@ -272,28 +285,31 @@ export async function createFigure(canvas) {
   scene.add(lonely, top);
 
   return {
-    // state: { mode: 'body' | 'table' | 'move', part: point to light up, test, limb, angle, range, two, arc }
+    // state: { mode: 'body' | 'table' | 'move', close: joint to look at (body), part: point to light up, test, limb, angle, range, two, arc }
     show(state) {
       const s = state.limb === 'right' ? -1 : 1, table = state.mode === 'table', pose = state.mode === 'move' ? POSES[state.test.id] : null;
       person.visible = !table; lonely.visible = top.visible = table;
       if (table) stool.visible = couch.visible = desk.visible = false;
-      const key = state.mode + (pose ? state.test.id + s : '');
+      const key = state.mode + (state.close ?? '') + (pose ? state.test.id + s : '');
       if (key !== shownFor) {
         shownFor = key;
         if (!table) place(pose?.base ?? 'stand', s);
         for (const g of Object.values(worn)) g.visible = false;
-        near = pose && typeof pose.see[2] === 'string' ? where(rig.name(pose.see[2])).toArray().map((v, i) => i ? v : v * s) : null;  // look at a joint
+        if (!table) person.updateMatrixWorld(true);
+        near = state.close ? where(state.close).toArray().map((v, i) => i ? v : v * s) : pose && typeof pose.see[2] === 'string' ? where(rig.name(pose.see[2])).toArray().map((v, i) => i ? v : v * s) : null;  // look at a joint
         if (pose) wear(state.test.worn, s).visible = true;
       }
       wedge.visible = scale.visible = hand.visible = !!pose && state.arc !== false;
       if (pose) {
         posture(pose.base, pose.bend, state.angle, s);
+        person.position.copy(home);
         person.updateMatrixWorld(true);
+        if (pose.planted) { person.position.add(footAt.clone().sub(where('footL'))); person.updateMatrixWorld(true); }
         if (state.arc !== false) drawAngle(pose.arc, state.angle, s, state.range, state.two);
       }
       glowOn.value = state.light ? 0.55 : 0;
       if (state.light) { glow.value.copy(state.light.point); glowSize.value = state.light.size; }
-      const [around, height, aimed, size] = table ? [24, 30, [0, 0.01, 0], 0.27] : pose ? pose.see : [18, 4, [0, 0.84, 0], 1.78];
+      const [around, height, aimed, size] = table ? [24, 30, [0, 0.01, 0], 0.27] : pose ? pose.see : state.close ? [18, 5, null, 0.95] : [18, 4, [0, 0.84, 0], 1.78];
       const target = near ?? aimed;
       view = { around: around * (pose && state.test.sides ? s : 1), height, target: [target[0] * s, target[1], target[2]], size,
         wide: pose && state.two && pose.arc.axis !== POSES['neck-rotation'].arc.axis ? 2.62 * pose.arc.r : 0 };  // the whole scale must fit
