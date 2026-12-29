@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef2f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#18222c" media="(prefers-color-scheme: dark)">
+<title>Goniometer</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;
+  --top:light-dark(#f1f4f7,#1b2630);--bottom:light-dark(#d5dee6,#111a22);--sheet:light-dark(#fff,#1f2b36);--ink:light-dark(#18283a,#eef3f7);--mute:light-dark(#54667a,#a5b5c4);
+  --line:light-dark(#d6dfe7,#374654);--soft:light-dark(#edf1f5,#2a3845);--main:light-dark(#22405c,#dfeaf4);--onmain:light-dark(#fff,#16242f);--hot:light-dark(#c8421a,#ff8a63);--round:"SF Pro Rounded",ui-rounded,system-ui,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;color:var(--ink);background:var(--bottom);font:17px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+[hidden]{display:none!important}
+main{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;background:linear-gradient(var(--top),var(--bottom))}
+
+header{position:absolute;z-index:3;top:env(safe-area-inset-top);left:0;right:0;display:flex;align-items:center;gap:4px;padding:10px 12px;min-height:64px}
+h1{font:600 22px/1.2 var(--round);margin:0;padding-left:8px;flex:1}
+#status{font-size:14px;color:var(--mute)}
+.icon{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
+.icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.icon:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+#menu{position:absolute;top:58px;right:12px;display:grid;min-width:230px;padding:6px;border-radius:16px;background:var(--sheet);box-shadow:0 10px 34px #0b1c2c33,0 0 0 1px var(--line)}
+#menu button{all:unset;box-sizing:border-box;padding:12px 14px;border-radius:11px;cursor:pointer}
+#menu button:hover,#menu button:focus-visible{background:var(--soft)}
+
+#stage{position:relative;min-height:0;overflow:hidden}
+#figure{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s}
+[data-ready=true] #figure{opacity:1}
+/* the figure fades out behind the title */
+[data-page=measure] #figure{--clear:calc(env(safe-area-inset-top) + 46px);-webkit-mask-image:linear-gradient(transparent var(--clear),#000 calc(var(--clear) + 54px));mask-image:linear-gradient(transparent var(--clear),#000 calc(var(--clear) + 54px))}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#lines{fill:none;stroke:var(--ink);stroke-opacity:.45;stroke-width:1.2}
+#overlay circle{fill:var(--sheet);stroke:var(--ink);stroke-width:1.6}
+#labels,#labels>svg{opacity:0}[data-ready=true] #labels,[data-ready=true] #labels>svg{opacity:1;transition:opacity .5s .2s}
+.label{position:absolute;left:0;top:0;display:grid;place-items:center;min-width:96px;min-height:48px;padding:0 16px;border-radius:24px;background:var(--sheet);color:var(--ink);font-weight:600;text-decoration:none;box-shadow:0 2px 10px #0b1c2c1f}
+.label:hover,.label:focus-visible{background:var(--main);color:var(--onmain)}
+#numbers i{position:absolute;left:0;top:0;font:500 12px/1 var(--round);color:var(--mute)}
+#reading{position:absolute;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;pointer-events:none}
+#angle{display:block;font:600 76px/1 var(--round);font-variant-numeric:tabular-nums;letter-spacing:-.02em;padding-left:.28em}
+#side{display:block;min-height:1.4em;color:var(--mute);font-weight:500}
+
+#sheet{position:relative;z-index:2;padding:18px 18px calc(16px + env(safe-area-inset-bottom));background:var(--sheet);border-radius:26px 26px 0 0;box-shadow:0 -6px 30px #0b1c2c14;display:grid;gap:14px;align-content:start}
+[data-page=home] #sheet{display:none}
+[data-page=home] h1{padding-left:10px}
+.pick{display:flex;gap:4px;padding:4px;border-radius:15px;background:var(--soft)}
+.pick>*{flex:1;display:grid;place-items:center;text-align:center;min-height:44px;padding:4px 8px;border:0;border-radius:11px;background:none;color:var(--mute);font-family:inherit;font-weight:500;font-size:15px;line-height:1.15;text-decoration:none;cursor:pointer}
+.pick>[aria-current],.pick>[aria-pressed=true]{background:var(--sheet);color:var(--ink);font-weight:600;box-shadow:0 1px 4px #0b1c2c26}
+.pick>:only-child{cursor:default}
+.pick[inert],.pick>:disabled{opacity:.55}
+#text{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;min-height:84px}
+#say{margin:0;font:600 21px/1.25 var(--round)}
+#more{margin:4px 0 0;color:var(--mute);font-size:16px}
+#ring{position:relative;width:76px;height:76px}
+#ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+#ring circle{fill:none;stroke:var(--soft);stroke-width:7}
+#ringarc{stroke:var(--mute)!important;stroke-dasharray:1;stroke-linecap:round}
+#ring[data-moving=true] #ringarc{stroke:var(--hot)!important}
+#count{position:absolute;inset:0;display:grid;place-items:center;font:600 30px/1 var(--round);font-variant-numeric:tabular-nums}
+#dots{grid-column:1/-1;display:flex;gap:6px}
+#dots i{height:5px;flex:1;border-radius:3px;background:var(--soft)}
+#dots [data-is=done]{background:var(--main)}#dots [data-is=now]{background:var(--hot)}
+progress{grid-column:1/-1;width:100%;height:8px;appearance:none;border:0;border-radius:4px;background:var(--soft);overflow:hidden}
+progress::-webkit-progress-bar{background:var(--soft)}progress::-webkit-progress-value{background:var(--main);transition:width .25s linear}
+#buttons{display:grid;gap:4px}
+#buttons button{font-family:inherit;font-weight:600;font-size:19px;line-height:1.2;min-height:56px;border:0;border-radius:18px;cursor:pointer}
+#main{background:var(--main);color:var(--onmain)}
+#main:hover{filter:brightness(1.12)}#main:active{transform:scale(.985)}
+#second{background:none;color:var(--mute);font-size:16px!important;min-height:46px!important}
+#second:hover{color:var(--ink)}
+#best{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;text-align:center}
+#best b{display:block;font:600 40px/1.1 var(--round);font-variant-numeric:tabular-nums;padding-left:.25em}
+#best[data-rows=two]{grid-auto-flow:row;grid-template-columns:repeat(3,1fr);row-gap:2px}#best h2{grid-column:1/-1;margin:6px 0 0;font:600 15px/1.3 var(--round);text-align:center}#best[data-rows=two] b{font-size:30px}
+#best div+div{border-left:1px solid var(--line)}
+#best span{color:var(--mute);font-size:15px}
+#warning{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--hot) 13%,transparent);color:var(--hot);font-size:15px}
+details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:15px;min-height:36px;display:flex;align-items:center;justify-content:center;gap:6px;list-style:none}
+summary::-webkit-details-marker{display:none}summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}details[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--mute)}th,td{padding:6px 4px;text-align:right}tr+tr td,tbody tr td{border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media(min-width:860px){
+  main{grid-template:minmax(0,1fr)/minmax(0,1fr) 420px}
+  [data-page=home] main{grid-template-columns:1fr}[data-page=home] header{right:0;justify-content:center;top:12px}[data-page=home] h1{flex:none;font-size:28px}
+  #sheet{border-radius:0;padding:84px 32px 32px;align-content:center;gap:20px;box-shadow:none;border-left:1px solid var(--line)}
+  header{right:420px}#reading{top:40px}#angle{font-size:112px}
+}
+@media(max-height:640px) and (max-width:859px){#text{min-height:0}#angle{font-size:56px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-page="home">
+<main>
+  <header>
+    <a id="back" class="icon" href="#/" aria-label="Back to the body"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1 id="title"></h1>
+    <span id="status" role="status"></span>
+    <button id="more-button" class="icon" aria-label="More" aria-haspopup="true"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg></button>
+    <div id="menu" hidden></div>
+  </header>
+
+  <section id="stage" aria-label="Figure">
+    <canvas id="figure" aria-hidden="true"></canvas>
+    <div id="labels"><svg id="overlay" aria-hidden="true"><path id="lines"/><circle id="dot-neck" r="4.5"/><circle id="dot-shoulder" r="4.5"/><circle id="dot-trunk" r="4.5"/><circle id="dot-elbow" r="4.5"/><circle id="dot-hip" r="4.5"/><circle id="dot-knee" r="4.5"/><circle id="dot-wrist" r="4.5"/><circle id="dot-ankle" r="4.5"/></svg></div>
+    <div id="numbers" aria-hidden="true"></div>
+    <div id="reading" hidden><span id="angle"></span><span id="side"></span></div>
+  </section>
+
+  <section id="sheet">
+    <nav id="movements" class="pick measure" aria-label="Movement"></nav>
+    <div id="limbs" class="pick measure" role="group" aria-label="Side"><button data-limb="right">Right</button><button data-limb="left">Left</button></div>
+    <div id="text" class="measure" aria-live="polite">
+      <div><p id="say"></p><p id="more"></p></div>
+      <div id="ring" hidden aria-hidden="true"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="33"/><circle id="ringarc" cx="38" cy="38" r="33" pathLength="1"/></svg><span id="count"></span></div>
+      <progress id="progress" max="100" value="0" hidden></progress>
+      <div id="dots" hidden aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div id="result" class="measure" hidden>
+      <div id="best"></div>
+      <p id="warning" hidden></p>
+      <details><summary>Details</summary><table><thead><tr id="columns"></tr></thead><tbody id="reps"></tbody></table></details>
+    </div>
+    <div id="buttons" class="measure"><button id="main"></button><button id="second"></button></div>
+  </section>
+</main>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
